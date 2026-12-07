@@ -207,12 +207,8 @@ public class WorkbenchWindow extends JFrame {
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setFillsViewportHeight(true);
         table.getSelectionModel().addListSelectionListener(e -> {
-            if (isMetadataEditorSelected() && !e.getValueIsAdjusting() && table.getSelectedRow() >= 0) {
-                int modelRow = table.convertRowIndexToModel(table.getSelectedRow());
-                AssetRow row = model.rowAt(modelRow);
-                if (row.metaPath() != null && !row.metaPath().isBlank()) {
-                    loadMetadataEditor(projectRoot.resolve(row.metaPath()));
-                }
+            if (isMetadataEditorSelected() && !e.getValueIsAdjusting()) {
+                openSelectedMetadata(table, model);
             }
         });
         table.getColumnModel().getColumn(0).setPreferredWidth(165);
@@ -340,6 +336,14 @@ public class WorkbenchWindow extends JFrame {
         sideTabs.addTab("同步/导出", buildExportPanel());
         sideTabs.addTab("新建 Pack", buildInitPanel());
         sideTabs.setSelectedIndex(1);
+        sideTabs.addChangeListener(event -> {
+            if (!isMetadataEditorSelected()) return;
+            switch (assetTabs.getSelectedIndex()) {
+                case 0 -> openSelectedMetadata(modsTable, modsModel);
+                case 1 -> openSelectedMetadata(resourcepacksTable, resourcepacksModel);
+                case 2 -> openSelectedMetadata(shaderpacksTable, shaderpacksModel);
+            }
+        });
         sideTabs.setPreferredSize(new Dimension(325, 500));
         return sideTabs;
     }
@@ -358,6 +362,13 @@ public class WorkbenchWindow extends JFrame {
         panel.add(top, BorderLayout.NORTH);
         panel.add(new JScrollPane(metadataEditor), BorderLayout.CENTER);
         return panel;
+    }
+
+    private void openSelectedMetadata(JTable table, AssetTableModel model) {
+        AssetRow row = selectedRow(table, model);
+        if (row == null || row.metaPath() == null || row.metaPath().isBlank()) return;
+        Path path = projectRoot.resolve(row.metaPath());
+        if (!path.equals(metadataEditorPath)) loadMetadataEditor(path);
     }
 
     private void loadMetadataEditor(Path path) {
