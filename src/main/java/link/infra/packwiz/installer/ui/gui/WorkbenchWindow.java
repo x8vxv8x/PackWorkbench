@@ -213,12 +213,7 @@ public class WorkbenchWindow extends JFrame {
         });
         table.getColumnModel().getColumn(0).setPreferredWidth(165);
         table.getColumnModel().getColumn(1).setPreferredWidth(260);
-        table.getColumnModel().getColumn(3).setCellRenderer(new DefaultTableCellRenderer() {
-            @Override public void setValue(Object value) {
-                if (value instanceof Number n) setText(n.longValue() < 0 ? "?" : LocalJarRow.humanSize(n.longValue()));
-                else setText(value == null ? "" : value.toString());
-            }
-        });
+        configureSizeRenderer(table);
         table.putClientProperty(FlatClientProperties.STYLE, "showHorizontalLines: true; showVerticalLines: false");
         for (int column : List.of(2, 3)) {
             table.getColumnModel().getColumn(column).setMinWidth(56);
@@ -266,6 +261,7 @@ public class WorkbenchWindow extends JFrame {
         table.getColumnModel().getColumn(3).setMinWidth(72);
         table.getColumnModel().getColumn(3).setPreferredWidth(90);
         table.getColumnModel().getColumn(3).setMaxWidth(120);
+        configureSizeRenderer(table);
         table.moveColumn(1, 3);
         table.setComponentPopupMenu(localJarMenu(table, model));
         table.addMouseListener(new MouseAdapter() {
@@ -555,6 +551,15 @@ public class WorkbenchWindow extends JFrame {
         } else {
             comboBox.setSelectedIndex(0);
         }
+    }
+
+    private static void configureSizeRenderer(JTable table) {
+        table.getColumnModel().getColumn(3).setCellRenderer(new DefaultTableCellRenderer() {
+            @Override public void setValue(Object value) {
+                setText(value instanceof Number bytes && bytes.longValue() >= 0
+                    ? LocalJarRow.humanSize(bytes.longValue()) : "?");
+            }
+        });
     }
 
     private static void configureIndicators(JTable table, int index, int width) {
@@ -1488,6 +1493,8 @@ public class WorkbenchWindow extends JFrame {
         private final String[] columns = {"名称", "", "路径", "大小"};
         private List<LocalJarRow> rows = List.of();
 
+        @Override public Class<?> getColumnClass(int columnIndex) { return columnIndex == 3 ? Long.class : String.class; }
+
         void setRows(List<LocalJarRow> rows) {
             this.rows = rows;
             fireTableDataChanged();
@@ -1502,7 +1509,7 @@ public class WorkbenchWindow extends JFrame {
                 case 0 -> row.name();
                 case 1 -> row.disabled() ? "禁用" : "启用";
                 case 2 -> row.path();
-                case 3 -> row.size();
+                case 3 -> row.sizeBytes();
                 default -> "";
             };
         }
@@ -1651,7 +1658,7 @@ public class WorkbenchWindow extends JFrame {
         }
     }
 
-    private record LocalJarRow(String name, String path, String size, Path file, boolean disabled, Path toggleTarget) {
+    private record LocalJarRow(String name, String path, long sizeBytes, Path file, boolean disabled, Path toggleTarget) {
         static LocalJarRow from(Path projectRoot, Path file) {
             Path absolute = file.toAbsolutePath().normalize();
             String displayPath = absolute.startsWith(projectRoot)
@@ -1663,13 +1670,13 @@ public class WorkbenchWindow extends JFrame {
                 ? fileName.substring(0, fileName.length() - ".disabled".length())
                 : fileName + ".disabled";
             Path toggleTarget = absolute.resolveSibling(targetName).toAbsolutePath().normalize();
-            String size;
+            long sizeBytes;
             try {
-                size = humanSize(Files.size(absolute));
+                sizeBytes = Files.size(absolute);
             } catch (Exception e) {
-                size = "?";
+                sizeBytes = -1L;
             }
-            return new LocalJarRow(fileName, displayPath, size, absolute, disabled, toggleTarget);
+            return new LocalJarRow(fileName, displayPath, sizeBytes, absolute, disabled, toggleTarget);
         }
 
         static String humanSize(long bytes) {
