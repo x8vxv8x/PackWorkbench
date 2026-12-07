@@ -2,7 +2,6 @@ package link.infra.packwiz.installer.ui.gui;
 
 import link.infra.packwiz.installer.config.InstallerConfig;
 import link.infra.packwiz.installer.config.InstallerConfig.SyncMode;
-import link.infra.packwiz.installer.target.Side;
 import link.infra.packwiz.installer.util.AppShutdown;
 import link.infra.packwiz.installer.util.Log;
 
@@ -11,7 +10,6 @@ import java.awt.*;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
-import java.io.File;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.List;

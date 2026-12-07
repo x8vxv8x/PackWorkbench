@@ -159,7 +159,7 @@ public class WorkbenchWindow extends JFrame {
 
     private JComponent buildCenter() {
         var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, buildAssetsPanel(), buildSidePanel());
-        split.setResizeWeight(0.68);
+        split.setResizeWeight(0.73);
         split.setBorder(null);
         return split;
     }
@@ -176,9 +176,7 @@ public class WorkbenchWindow extends JFrame {
         assetTabs.addTab("Shader Packs (0)", new JScrollPane(shaderpacksTable));
         assetTabs.addTab(config.getCompatJarTabName() + " (0)", buildCompatJarPanel());
         var panel = new JPanel(new BorderLayout(8, 8));
-        var title = new JLabel("项目资产");
-        title.putClientProperty(FlatClientProperties.STYLE_CLASS, "h2");
-        panel.add(title, BorderLayout.NORTH);
+        panel.setBorder(BorderFactory.createEmptyBorder(0, 55, 0, 0));
         panel.add(assetTabs, BorderLayout.CENTER);
         return panel;
     }
@@ -217,7 +215,7 @@ public class WorkbenchWindow extends JFrame {
                 }
             }
         });
-        table.getColumnModel().getColumn(0).setPreferredWidth(220);
+        table.getColumnModel().getColumn(0).setPreferredWidth(165);
         table.getColumnModel().getColumn(1).setPreferredWidth(260);
         table.getColumnModel().getColumn(3).setCellRenderer(new DefaultTableCellRenderer() {
             @Override public void setValue(Object value) {
@@ -226,11 +224,12 @@ public class WorkbenchWindow extends JFrame {
             }
         });
         table.putClientProperty(FlatClientProperties.STYLE, "showHorizontalLines: true; showVerticalLines: false");
-        for (int column : List.of(2, 3, 4, 5)) {
+        for (int column : List.of(2, 3)) {
             table.getColumnModel().getColumn(column).setMinWidth(56);
             table.getColumnModel().getColumn(column).setPreferredWidth(column == 3 ? 90 : 64);
             table.getColumnModel().getColumn(column).setMaxWidth(column == 3 ? 120 : 76);
         }
+        configureIndicators(table, 4, 52);
         table.getColumnModel().getColumn(2).setCellEditor(new SideCellEditor());
         model.onSideChanged = (row, side) -> updateRowSide(row, side);
         table.setComponentPopupMenu(assetMenu(table, model));
@@ -265,12 +264,13 @@ public class WorkbenchWindow extends JFrame {
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setFillsViewportHeight(true);
         table.putClientProperty(FlatClientProperties.STYLE, "showHorizontalLines: true; showVerticalLines: false");
-        table.getColumnModel().getColumn(1).setMinWidth(56);
-        table.getColumnModel().getColumn(1).setPreferredWidth(64);
-        table.getColumnModel().getColumn(1).setMaxWidth(72);
+        table.getColumnModel().getColumn(0).setPreferredWidth(165);
+        table.getColumnModel().getColumn(2).setPreferredWidth(260);
+        configureIndicators(table, 1, 28);
         table.getColumnModel().getColumn(3).setMinWidth(72);
         table.getColumnModel().getColumn(3).setPreferredWidth(90);
         table.getColumnModel().getColumn(3).setMaxWidth(120);
+        table.moveColumn(1, 3);
         table.setComponentPopupMenu(localJarMenu(table, model));
         table.addMouseListener(new MouseAdapter() {
             @Override public void mousePressed(MouseEvent e) { selectPopupRow(e); }
@@ -340,7 +340,7 @@ public class WorkbenchWindow extends JFrame {
         sideTabs.addTab("同步/导出", buildExportPanel());
         sideTabs.addTab("新建 Pack", buildInitPanel());
         sideTabs.setSelectedIndex(1);
-        sideTabs.setPreferredSize(new Dimension(390, 500));
+        sideTabs.setPreferredSize(new Dimension(325, 500));
         return sideTabs;
     }
 
@@ -546,9 +546,54 @@ public class WorkbenchWindow extends JFrame {
         }
     }
 
+    private static void configureIndicators(JTable table, int index, int width) {
+        var column = table.getColumnModel().getColumn(index);
+        column.setMinWidth(width);
+        column.setMaxWidth(width);
+        column.setPreferredWidth(width);
+        column.setCellRenderer(new DefaultTableCellRenderer() {
+            @Override public void setValue(Object value) {
+                String status = value.toString();
+                String mark = status.startsWith("启用") ? "✓" : status.startsWith("禁用") ? "✗" : "?";
+                setText(mark + (status.endsWith("已锁定") ? " 🔒" : status.endsWith("未锁定") ? " 🔓" : ""));
+                setHorizontalAlignment(CENTER);
+                setToolTipText(status);
+                getAccessibleContext().setAccessibleName(status);
+            }
+        });
+    }
+
+    private void revealFile(Path file) {
+        try {
+            Path target = file.toAbsolutePath().normalize();
+            if (!Files.isRegularFile(target)) {
+                JOptionPane.showMessageDialog(this, "找不到文件：" + target, "无法定位文件", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            if (System.getProperty("os.name", "").startsWith("Windows")) {
+                Path explorer = Path.of(System.getenv("SystemRoot"), "explorer.exe");
+                new ProcessBuilder(explorer.toString(), "/select,", target.toString()).start();
+                return;
+            }
+            var desktop = Desktop.getDesktop();
+            if (desktop.isSupported(Desktop.Action.BROWSE_FILE_DIR)) {
+                desktop.browseFileDirectory(target.toFile());
+            } else {
+                desktop.open(file.toAbsolutePath().getParent().toFile());
+            }
+        } catch (Exception error) {
+            JOptionPane.showMessageDialog(this, error.getMessage(), "无法打开文件夹", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     private JPopupMenu assetMenu(JTable table, AssetTableModel model) {
         var menu = new JPopupMenu();
         var delete = new JMenuItem("删除索引");
+        var reveal = menu.add("在文件夹中显示");
+        reveal.addActionListener(event -> {
+            AssetRow row = selectedRow(table, model);
+            if (row != null) revealFile(row.actualFile() != null ? row.actualFile() : projectRoot.resolve(row.path()));
+        });
         delete.addActionListener(e -> deleteSelectedIndex(table, model));
         var deleteFile = new JMenuItem("删除文件");
         deleteFile.addActionListener(e -> deleteSelectedAssetFile(table, model));
@@ -564,6 +609,7 @@ public class WorkbenchWindow extends JFrame {
             @Override public void popupMenuWillBecomeVisible(javax.swing.event.PopupMenuEvent e) {
                 AssetRow row = selectedRow(table, model);
                 boolean curseForge = row != null && row.curseForge();
+                reveal.setEnabled(row != null && (row.actualFile() != null || row.path() != null && !row.path().isBlank()));
                 pin.setEnabled(curseForge && !row.locked());
                 unpin.setEnabled(curseForge && row.locked());
                 check.setEnabled(curseForge);
@@ -590,6 +636,11 @@ public class WorkbenchWindow extends JFrame {
 
     private JPopupMenu localJarMenu(JTable table, LocalJarTableModel model) {
         var menu = new JPopupMenu();
+        var reveal = menu.add("在文件夹中显示");
+        reveal.addActionListener(event -> {
+            LocalJarRow row = selectedLocalJar(table, model);
+            if (row != null) revealFile(row.file());
+        });
         var delete = new JMenuItem("删除文件");
         delete.addActionListener(e -> deleteSelectedLocalJar(table, model));
         var toggle = new JMenuItem("禁用/解禁");
@@ -597,6 +648,7 @@ public class WorkbenchWindow extends JFrame {
         menu.addPopupMenuListener(new javax.swing.event.PopupMenuListener() {
             @Override public void popupMenuWillBecomeVisible(javax.swing.event.PopupMenuEvent e) {
                 LocalJarRow row = selectedLocalJar(table, model);
+                reveal.setEnabled(row != null);
                 delete.setEnabled(row != null);
                 toggle.setEnabled(row != null && row.toggleTarget() != null);
                 if (row != null) toggle.setText(row.disabled() ? "解禁" : "禁用");
@@ -1371,7 +1423,7 @@ public class WorkbenchWindow extends JFrame {
     }
 
     private static class AssetTableModel extends AbstractTableModel {
-        private final String[] columns = {"名称", "路径", "Side", "大小", "状态", "锁定"};
+        private final String[] columns = {"名称", "路径", "Side", "大小", ""};
         private List<AssetRow> rows = List.of();
         private java.util.function.BiConsumer<AssetRow, String> onSideChanged;
 
@@ -1394,8 +1446,7 @@ public class WorkbenchWindow extends JFrame {
                 case 1 -> row.actualPath() == null || row.actualPath().isBlank() ? row.path() : row.actualPath();
                 case 2 -> row.side();
                 case 3 -> row.sizeBytes();
-                case 4 -> row.status();
-                case 5 -> row.curseForge() ? (row.locked() ? "锁定" : "未锁") : "-";
+                case 4 -> row.status() + (row.curseForge() ? (row.locked() ? "，已锁定" : "，未锁定") : "");
                 default -> "";
             };
         }
@@ -1423,7 +1474,7 @@ public class WorkbenchWindow extends JFrame {
     }
 
     private static class LocalJarTableModel extends AbstractTableModel {
-        private final String[] columns = {"名称", "状态", "路径", "大小"};
+        private final String[] columns = {"名称", "", "路径", "大小"};
         private List<LocalJarRow> rows = List.of();
 
         void setRows(List<LocalJarRow> rows) {
